@@ -721,7 +721,9 @@
             const leaves = useMemo(() => allLeaves.filter(x => branchIds.has(x.employee_id)), [allLeaves, branchIds]);
             const complaints = useMemo(() => allComplaints.filter(x => branchIds.has(x.employee_id)), [allComplaints, branchIds]);
             const kudos = useMemo(() => allKudos.filter(x => branchIds.has(x.employee_id)), [allKudos, branchIds]);
-            useEffect(() => { const i = setInterval(() => refreshData(), 20000); return () => clearInterval(i); }, []);
+            window._attStart = startDate;
+            useEffect(() => { refreshData(); }, [startDate]);
+            useEffect(() => { const i = setInterval(() => { if (!document.hidden) refreshData(); }, 300000); return () => clearInterval(i); }, []);
             const recentEditsRef = useRef({});
             const [currentTime, setCurrentTime] = useState(Date.now());
 
@@ -846,7 +848,10 @@
 
             const refreshData = async () => {
                 const { data: p, error: pe } = await sb.from('profiles').select('*').order('full_name', { ascending: true });
-                const { data: l, error: le } = await sb.from('attendance').select('*, profiles(*)').order('check_in', { ascending: false });
+                const since = new Date(Math.min(Date.now() - 62 * 864e5, Date.parse(window._attStart) - 2 * 864e5 || Date.now()));
+                const { data: raw, error: le } = await sb.from('attendance').select('*').or(`check_in.gte.${since.toISOString()},check_out.is.null`).order('check_in', { ascending: false });
+                const byId = Object.fromEntries((p || []).map(x => [x.id, x]));
+                const l = (raw || []).map(a => ({ ...a, profiles: byId[a.employee_id] || null }));
                 if (!isMountedRef.current) return;
                 if (!pe) setAllProfiles(p || []);
                 if (!le) setAllLogs(l || []);
